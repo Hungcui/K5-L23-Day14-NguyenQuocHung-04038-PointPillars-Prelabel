@@ -59,3 +59,19 @@ Số đo từ `scripts/pp_prelabel.py --frames d14_2A202604038/frames_B.txt --co
     - Chỉ tune trên 3 frame tập A: mẫu nhỏ nên score_thr=0.5 tối ưu cho 3 frame A nhưng khi sang 12 frame tập B lại gây sót tới 25 vật (25.0 điểm phải thêm tay).
     - Model KITTI lệch miền dữ liệu: trọng số KITTI chỉ có 3 lớp (Car, Cyclist, Pedestrian) và góc nhìn phía trước nên không nhận biết Truck/Bus (phải tự thêm hoặc đổi lớp) và hay bỏ sót người đi bộ/xe hai bánh trên VF LiDAR.
     - Công thức chi phí chưa phản ánh đầy đủ công sửa thật: 0.3·xóa + 1.0·thêm + 0.5·sửa chỉ tính trong 50 m và kiểm yaw theo chu kỳ π (chưa tính công xoay lại đầu xe 180° và thời gian căn 3 mặt Top/Side/Front).
+
+## 6. Bonus — Hướng 2: Chạy PointPillars bên trong CVAT (tùy chọn)
+
+- Thư mục function Nuclio: [`bonus/pp-cvat-function/`](../../bonus/pp-cvat-function/) (gồm `function.yaml`, `main.py`, bản sao `vf_pp/`, và `README.md`; mã nguồn + trọng số `third_party/` được `.gitignore` bỏ qua).
+- Triển khai trên Nuclio cục bộ (`project: cvat`, function `pp-2a202604038`, mạng `cvat_cvat`, đọc trường `x y z rgb` từ PCD binary và đảo ngược xấp xỉ hàm nén log `vf_common.intensity_gray`).
+- Gọi suy luận tự động qua API `POST /api/lambda/requests` (`{"function": "pp-2a202604038", "task": 40, "threshold": 0.1, "cleanup": true}`) trên task test riêng `D14-2A202604038-BONUS` (Task `#40`, Job `#37`, 3 frame tập A), đọc kết quả qua `GET /api/jobs/37/annotations` và đối chiếu với `d14_2A202604038/pred_A.json` (tâm cách nhau `<= 0,5 m`, cùng nhãn):
+
+| Frame | Box CVAT (`pp-2a202604038`) | Box offline (`pred_A.json`) | Trùng tâm ≤ 0,5 m | Ghi chú |
+|---|---:|---:|---:|---|
+| `s02f46` | 37 | 41 | 35 | Lệch nhỏ do intensity khôi phục từ RGB 8-bit trong PCD chỉ là xấp xỉ |
+| `s03f32` | 42 | 42 | 40 | Hai box sát ngưỡng điểm tin cậy `0.1` lệch vị trí/nhãn nhẹ |
+| `s05f34` | 41 | 40 | 37 | Có khác biệt nhẹ quanh ngưỡng `0.1` do lượng tử hóa intensity |
+| **Tổng** | **120** | **123** | **112** | Thời gian chạy trên CVAT: `16.4 s` (`status: finished`, `100%`) |
+
+- Ghi chú trung thực: pipeline chạy trong CVAT cho kết quả gần với `pred_A.json` offline (`112/120` box CVAT trùng tâm `<= 0,5 m` với `123` box offline) nhưng không khớp 100% do cường độ LiDAR truyền sang Nuclio đã bị nén log sang kênh xám 8-bit (`40..255`) trong file `.pcd`.
+
